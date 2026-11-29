@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark light">
+  <title>Parolier</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ======================== ACCUEIL ======================== -->
+  <section id="home" class="view">
+    <header class="appbar">
+      <div class="brand">
+        <h1>Parolier</h1>
+        <span id="homeSub" class="sub"></span>
+      </div>
+      <button class="icon-btn" id="searchToggle" aria-label="Rechercher" data-icon="search"></button>
+    </header>
+
+    <main class="panes">
+      <!-- Textes -->
+      <div class="pane" data-pane="songs">
+        <div class="searchbar" id="searchBar" hidden>
+          <span data-icon="search"></span>
+          <input id="songSearch" type="search" placeholder="Rechercher dans mes textes…" autocomplete="off">
+        </div>
+        <div class="chips" id="statusChips" role="tablist"></div>
+        <div id="songList" class="list"></div>
+      </div>
+
+      <!-- Idées -->
+      <div class="pane" data-pane="ideas" hidden>
+        <div class="composer card">
+          <textarea id="ideaInput" rows="2" placeholder="Une phrase, une punchline, un thème… note-la avant qu'elle s'envole."></textarea>
+          <div class="composer-row">
+            <span class="hint">Astuce : partage du texte depuis n'importe quelle appli vers Parolier pour l'ajouter ici.</span>
+            <button class="btn primary" id="ideaAdd" data-icon-left="plus">Noter</button>
+          </div>
+        </div>
+        <div id="ideaList" class="list"></div>
+      </div>
+
+      <!-- Rimes -->
+      <div class="pane" data-pane="rhymes" hidden>
+        <form class="rhyme-search" id="rhymeForm" autocomplete="off">
+          <span data-icon="search"></span>
+          <input id="rhymeInput" type="search" placeholder="Un mot ou une fin de phrase…" autocapitalize="none" enterkeyhint="search">
+          <button class="btn primary" type="submit">Rimes</button>
+        </form>
+        <div id="rhymeResults" class="rhyme-results"></div>
+        <section class="card inspire" id="inspire"></section>
+      </div>
+
+      <!-- Réglages -->
+      <div class="pane" data-pane="settings" hidden>
+        <div id="settingsBody"></div>
+      </div>
+    </main>
+
+    <button class="fab" id="fab" aria-label="Nouveau texte"><span data-icon="plus"></span><span>Nouveau texte</span></button>
+
+    <nav class="bottomnav" id="bottomNav">
+      <button data-tab="songs" class="active"><span data-icon="book"></span><span>Textes</span></button>
+      <button data-tab="ideas"><span data-icon="bulb"></span><span>Idées</span></button>
+      <button data-tab="rhymes"><span data-icon="rhyme"></span><span>Rimes</span></button>
+      <button data-tab="settings"><span data-icon="gear"></span><span>Réglages</span></button>
+    </nav>
+  </section>
+
+  <!-- ======================== ÉDITEUR ======================== -->
+  <section id="editor" class="view" hidden>
+    <header class="appbar editor-bar">
+      <button class="icon-btn" id="edBack" aria-label="Retour" data-icon="back"></button>
+      <input id="edTitle" class="title-input" placeholder="Sans titre" autocomplete="off" enterkeyhint="next">
+      <button class="icon-btn" id="edUndo" aria-label="Annuler" data-icon="undo"></button>
+      <button class="icon-btn" id="edRedo" aria-label="Rétablir" data-icon="redo"></button>
+      <button class="icon-btn" id="edMore" aria-label="Plus d'options" data-icon="more"></button>
+    </header>
+
+    <div class="ed-scroll" id="edScroll">
+      <div class="ed-inner">
+        <div class="gutter left" id="gutL" aria-hidden="true"></div>
+        <div class="ta-wrap" id="taWrap">
+          <div class="mirror" id="mirror" aria-hidden="true"></div>
+          <textarea id="ta" spellcheck="true" autocapitalize="sentences"
+            placeholder="Écris ton premier couplet ici…&#10;&#10;Astuce : appuie sur « Section » pour ajouter [Refrain], [Couplet]…&#10;Le nombre à gauche compte les syllabes, la lettre à droite montre les rimes."></textarea>
+        </div>
+        <div class="gutter right" id="gutR" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <div class="metro" id="metro" hidden></div>
+
+    <button class="statusline" id="statusLine" type="button"></button>
+
+    <nav class="toolbar" id="toolbar">
+      <button data-act="rhymes"><span data-icon="rhyme"></span><span>Rimes</span></button>
+      <button data-act="section"><span data-icon="section"></span><span>Section</span></button>
+      <button data-act="memo"><span data-icon="mic"></span><span>Mémo</span></button>
+      <button data-act="tempo"><span data-icon="metronome"></span><span>Tempo</span></button>
+      <button data-act="info"><span data-icon="info"></span><span>Infos</span></button>
+      <button data-act="prompter"><span data-icon="play"></span><span>Prompteur</span></button>
+    </nav>
+  </section>
+
+  <!-- ======================== PROMPTEUR ======================== -->
+  <section id="prompter" class="prompter" hidden>
+    <div class="prompter-text" id="prompterText"></div>
+    <div class="prompter-bar">
+      <button class="icon-btn" id="pClose" aria-label="Fermer" data-icon="close"></button>
+      <button class="icon-btn" id="pSlower" aria-label="Plus lent" data-icon="minus"></button>
+      <button class="icon-btn big" id="pPlay" aria-label="Lecture" data-icon="play"></button>
+      <button class="icon-btn" id="pFaster" aria-label="Plus rapide" data-icon="plus"></button>
+      <span class="p-speed" id="pSpeed"></span>
+      <button class="icon-btn" id="pSmaller" aria-label="Texte plus petit" data-icon="textSmall"></button>
+      <button class="icon-btn" id="pBigger" aria-label="Texte plus grand" data-icon="textBig"></button>
+    </div>
+  </section>
+
+  <div id="layer"></div>
+  <div id="snack" class="snack" hidden></div>
+
+  <script src="lexique.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

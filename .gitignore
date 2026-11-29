@@ -1,0 +1,7 @@
+build/
+dist/
+.venv/
+node_modules/
+*.idsig
+__pycache__/
+app/*.keystore
