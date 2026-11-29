@@ -18,6 +18,8 @@ Elle se **met à jour toute seule** : une fois par jour, elle regarde sur GitHub
 | 📱 Android 6.0+ | **[Parolier.apk](https://github.com/XDK-Vito/Parolier/raw/main/dist/Parolier.apk)** (1 Mo) | Ouvre le fichier sur ton téléphone et autorise l'installation d'« applis inconnues » quand Android le demande. |
 | 💻 Windows 10 / 11 (64 bits) | **[Parolier.exe](https://github.com/XDK-Vito/Parolier/raw/main/dist/Parolier.exe)** (8 Mo) | Double-clique dessus, rien à installer. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**. |
 
+Toutes les versions et leurs nouveautés : [page des Releases](https://github.com/XDK-Vito/Parolier/releases).
+
 Play Protect (Android) et SmartScreen (Windows) avertissent pour toute appli qui ne vient pas d'un store officiel : c'est normal.
 Sur Windows, Parolier utilise le composant Microsoft Edge WebView2, déjà présent sur Windows 10/11 à jour ; s'il manque, l'appli propose de l'installer.
 
