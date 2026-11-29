@@ -133,7 +133,7 @@ GitHub Actions s'occupe du reste ([`publier.yml`](.github/workflows/publier.yml)
 **Brancher Discord (une seule fois)** :
 1. Dans Discord, ouvre les paramètres du salon d'annonces (roue dentée) → **Intégrations** → **Webhooks** → **Nouveau webhook** → **Copier l'URL du webhook**.
 2. Sur GitHub : **Settings → Secrets and variables → Actions → New repository secret**. Nom : `DISCORD_WEBHOOK`, valeur : l'URL copiée.
-3. Pour annoncer tout de suite la version actuelle : onglet **Actions** → **Publier une version** → **Run workflow**.
+3. Pour annoncer à nouveau la version actuelle : onglet **Actions** → **Publier une version** → **Run workflow**, case « Annoncer aussi sur Discord » cochée.
 
 ## Licence
 

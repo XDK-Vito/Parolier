@@ -8,6 +8,11 @@ on:
     branches: [main]
     paths: [version.json]
   workflow_dispatch:
+    inputs:
+      annoncer:
+        description: "Annoncer aussi sur Discord (sinon : seulement mettre la Release à jour)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,18 +30,24 @@ jobs:
           jq -r '.notes[] | "- " + .' version.json > notes.md
 
       - name: Créer la Release GitHub
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
+          cp docs/icon.png icon.png   # icône lue par XDK Hub
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "La version $VERSION est déjà publiée."
+            echo "La version $VERSION est déjà publiée : mise à jour des fichiers."
+            gh release upload "v$VERSION" icon.png --clobber
+            echo "created=false" >> "$GITHUB_OUTPUT"
           else
-            gh release create "v$VERSION" dist/Parolier.apk dist/Parolier.exe \
+            gh release create "v$VERSION" dist/Parolier.apk dist/Parolier.exe icon.png \
               --title "Parolier $VERSION" --notes-file notes.md --latest
+            echo "created=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Annoncer sur Discord
+        if: steps.release.outputs.created == 'true' || inputs.annoncer
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           VERSION: ${{ steps.v.outputs.version }}
