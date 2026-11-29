@@ -16,7 +16,7 @@ jobs:
   publier:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Lire la version
         id: v
@@ -46,11 +46,13 @@ jobs:
             echo "Secret DISCORD_WEBHOOK absent : pas d'annonce Discord."
             exit 0
           fi
-          payload=$(jq -n --arg v "$VERSION" --arg notes "$(cat notes.md)" --arg repo "$REPO" '{
-            username: "Parolier",
-            content: ("🎵 **Parolier " + $v + "** est disponible !\n" + $notes +
-              "\n\n📱 Android : https://github.com/" + $repo + "/releases/latest/download/Parolier.apk" +
-              "\n💻 Windows : https://github.com/" + $repo + "/releases/latest/download/Parolier.exe" +
-              "\n🔄 Déjà installé ? L'appli te propose la mise à jour toute seule.")
-          }')
-          curl -fsS -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK"
+          {
+            echo "🎵 **Parolier $VERSION** est disponible !"
+            cat notes.md
+            echo
+            echo "📱 Android : https://github.com/$REPO/releases/latest/download/Parolier.apk"
+            echo "💻 Windows : https://github.com/$REPO/releases/latest/download/Parolier.exe"
+            echo "🔄 Déjà installé ? L'appli te propose la mise à jour toute seule."
+          } > message.md
+          jq -n --rawfile content message.md '{username: "Parolier", content: $content}' > payload.json
+          curl -fsS -H "Content-Type: application/json" --data @payload.json "$DISCORD_WEBHOOK"
