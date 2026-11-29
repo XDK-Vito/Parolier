@@ -1,0 +1,16 @@
+{
+  "version": "1.2",
+  "notes": [
+    "Mises à jour automatiques : Parolier vérifie chaque jour s'il existe une nouvelle version et l'installe en un geste (Android et Windows).",
+    "Les nouvelles versions sont annoncées automatiquement sur GitHub et sur Discord."
+  ],
+  "android": {
+    "versionCode": 3,
+    "url": "https://raw.githubusercontent.com/XDK-Vito/Parolier/main/dist/Parolier.apk",
+    "sha256": "055d8d0a3e48a1d15c6b572140755e01731268082e8d820bcc5f5975851677bd"
+  },
+  "windows": {
+    "url": "https://raw.githubusercontent.com/XDK-Vito/Parolier/main/dist/Parolier.exe",
+    "sha256": "81615fa618da68ff45957a53831ea6ffce91ef36b5223d9aaa5deedfe7f7b7b5"
+  }
+}

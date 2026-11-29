@@ -191,7 +191,7 @@
   };
 
   const DEFAULT_SETTINGS = {
-    theme: 'auto', font: 'sans', fontSize: 18, countMode: 'parle', showSyl: true, showRhymes: true,
+    theme: 'auto', font: 'sans', fontSize: 18, countMode: 'parle', showSyl: true, showRhymes: true, autoUpdate: true,
   };
 
   let state = { version: 1, songs: [], ideas: [], settings: Object.assign({}, DEFAULT_SETTINGS) };
@@ -911,6 +911,13 @@
       '<div class="set-row"><div class="lbl"><b>Rimes à droite</b><small>Lettres A, B, C… : même lettre = même son</small></div>' + sw('showRhymes') + '</div>' +
       '</div></div>' +
 
+      (Updater.supported() ? '<div class="set-group"><h3>Mises à jour</h3><div class="card set-card">' +
+      '<div class="set-row"><div class="lbl"><b>Vérifier automatiquement</b><small>Une fois par jour, sur GitHub</small></div>' + sw('autoUpdate') + '</div>' +
+      '<button class="set-row" data-do="checkupd">' + ic('download') + '<div class="lbl"><b>' +
+      (Updater.info ? 'Installer la version ' + esc(Updater.info.version) : 'Vérifier maintenant') + '</b><small>Version installée : ' + esc(Native.version()) +
+      (s.lastUpdateCheck ? ' · dernière vérification ' + esc(ago(s.lastUpdateCheck)) : '') + '</small></div></button>' +
+      '</div></div>' : '') +
+
       '<div class="set-group"><h3>Mes données</h3><div class="card set-card">' +
       (Native.has ? '<button class="set-row" data-do="backup">' + ic('download') + '<div class="lbl"><b>Exporter une sauvegarde</b><small>Tous les textes et idées dans un fichier .json' + (memoCount ? ' (sans les mémos audio)' : '') + '</small></div></button>' : '') +
       '<button class="set-row" data-do="import">' + ic('upload') + '<div class="lbl"><b>Importer</b><small>Une sauvegarde .json, ou un fichier .txt (devient un texte)</small></div></button>' +
@@ -949,6 +956,7 @@
       Native.exportFile('parolier-textes-' + today() + '.txt', 'text/plain', txt);
     }
     if (d === 'restore') restoreBackup();
+    if (d === 'checkupd') { if (Updater.info) Updater.prompt(); else Updater.check(true); }
   });
   $('#settingsBody').addEventListener('change', (e) => {
     const t = e.target;
@@ -1823,6 +1831,110 @@
     document.body.classList.toggle('kb', window.innerHeight < fullHeight * 0.78);
   });
 
+  // ================================================================ mises à jour automatiques
+
+  // version.json décrit la dernière version publiée sur GitHub (voir tools/release.sh).
+  const UPDATE_URL = 'https://raw.githubusercontent.com/XDK-Vito/Parolier/main/version.json';
+
+  function cmpVersion(a, b) {
+    const x = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+    const y = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    }
+    return 0;
+  }
+
+  const Updater = {
+    info: null, manual: false, sheet: null, busy: false,
+    platform() { try { return A && A.platform ? A.platform() : null; } catch (e) { return null; } },
+    supported() { return !!(this.platform() && A.checkUpdate); },
+    target() { return this.info && this.info[this.platform()]; },
+
+    maybeAuto() {
+      if (!this.supported() || state.settings.autoUpdate === false) return;
+      if (Date.now() - (+state.settings.lastUpdateCheck || 0) < 20 * 3600e3) return;
+      this.check(false);
+    },
+    check(manual) {
+      if (!this.supported()) return;
+      this.manual = manual;
+      if (manual) toast('Recherche de mise à jour…');
+      state.settings.lastUpdateCheck = Date.now();
+      persist();
+      A.checkUpdate(UPDATE_URL);
+    },
+    onInfo(text) {
+      let info = null;
+      try { info = JSON.parse(text); } catch (e) { /* hors ligne */ }
+      const t = info && info[this.platform()];
+      if (!info || !info.version || !t || !t.url || !t.sha256) {
+        if (this.manual) toast('Impossible de vérifier : pas de connexion ?');
+      } else if (cmpVersion(info.version, Native.version()) > 0) {
+        this.info = info;
+        this.prompt();
+      } else if (this.manual) {
+        toast('Tu as déjà la dernière version (' + Native.version() + ')');
+      }
+      if (ui.tab === 'settings' && ui.view === 'home') renderSettings();
+    },
+    prompt() {
+      if (this.sheet || !this.info) return;
+      const info = this.info;
+      const body = document.createElement('div');
+      body.innerHTML = '<p style="margin:0 0 10px;font-size:17px">Parolier <b>' + esc(info.version) + '</b> est disponible ' +
+        '<span style="color:var(--muted)">(tu as la ' + esc(Native.version()) + ')</span>.</p>' +
+        (Array.isArray(info.notes) && info.notes.length ? '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.6">' +
+          info.notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') +
+        '<div class="rec-level" style="width:100%;height:8px;margin:6px 0 4px" hidden data-prog><i></i></div>' +
+        '<p class="notice" data-msg style="padding:6px 0"></p>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-u="later">Plus tard</button>' +
+        '<button class="btn primary" data-u="go">' + ic('download') + 'Mettre à jour</button></div>';
+      this.sheet = openSheet({ title: 'Mise à jour disponible', body, onClose: () => { this.sheet = null; } });
+      body.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-u]');
+        if (!b) return;
+        if (b.dataset.u === 'later') { this.sheet.close(); return; }
+        if (this.busy) return;
+        this.busy = true;
+        b.disabled = true;
+        if (ui.view === 'editor') Editor.commit();
+        flushSave();
+        $('[data-prog]', body).hidden = false;
+        this.msg('Téléchargement…');
+        A.downloadUpdate(this.target().url, this.target().sha256);
+      });
+    },
+    msg(t) { if (this.sheet) $('[data-msg]', this.sheet.body).textContent = t; },
+    onProgress(p) {
+      if (!this.sheet) return;
+      $('[data-prog] i', this.sheet.body).style.width = clamp(+p || 0, 0, 100) + '%';
+      this.msg('Téléchargement… ' + Math.round(+p || 0) + ' %');
+    },
+    onReady() {
+      this.busy = false;
+      this.onProgress(100);
+      if (this.platform() === 'android') {
+        this.msg('Android va te demander de confirmer l\'installation (et, la première fois, d\'autoriser Parolier à installer des applis). Tes textes sont conservés.');
+      } else {
+        this.msg('Installation… Parolier va redémarrer tout seul.');
+      }
+      setTimeout(() => A.installUpdate(), 600);
+    },
+    onError(err) {
+      this.busy = false;
+      if (this.sheet) {
+        const b = $('[data-u="go"]', this.sheet.body);
+        if (b) b.disabled = false;
+      }
+      this.msg('La mise à jour a échoué (' + (err || 'erreur inconnue') + '). Réessaie plus tard, ou télécharge-la sur github.com/XDK-Vito/Parolier.');
+    },
+  };
+  nativeHandlers.updateInfo = (t) => Updater.onInfo(t);
+  nativeHandlers.updateProgress = (p) => Updater.onProgress(p);
+  nativeHandlers.updateReady = () => Updater.onReady();
+  nativeHandlers.updateError = (e) => Updater.onError(e);
+
   // ================================================================ démarrage
 
   hydrateIcons(document);
@@ -1837,5 +1949,6 @@
       if (shared) addIdea(shared, true);
     } catch (e) { /* ignore */ }
   }
-  window.__parolier = { state: () => state, Editor, Lex };
+  setTimeout(() => Updater.maybeAuto(), 4000);
+  window.__parolier = { state: () => state, Editor, Lex, Updater };
 })();

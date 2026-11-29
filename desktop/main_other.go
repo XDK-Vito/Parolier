@@ -10,6 +10,10 @@ import (
 )
 
 func main() {
+	// Pour les tests : source de mise à jour supplémentaire (ex. serveur local).
+	if extra := os.Getenv("PAROLIER_UPDATE_PREFIX"); extra != "" {
+		updatePrefixes = append(updatePrefixes, extra)
+	}
 	dir := "parolier-data"
 	if len(os.Args) > 1 {
 		dir = os.Args[1]

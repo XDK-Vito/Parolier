@@ -1,0 +1,56 @@
+# Publie automatiquement chaque nouvelle version (quand version.json change sur main) :
+# crée la Release GitHub avec l'APK et l'EXE, puis l'annonce sur Discord.
+# Pour Discord : ajoute le secret DISCORD_WEBHOOK (Settings → Secrets and variables → Actions).
+name: Publier une version
+
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lire la version
+        id: v
+        run: |
+          echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+          jq -r '.notes[] | "- " + .' version.json > notes.md
+
+      - name: Créer la Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "La version $VERSION est déjà publiée."
+          else
+            gh release create "v$VERSION" dist/Parolier.apk dist/Parolier.exe \
+              --title "Parolier $VERSION" --notes-file notes.md --latest
+          fi
+
+      - name: Annoncer sur Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          VERSION: ${{ steps.v.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "Secret DISCORD_WEBHOOK absent : pas d'annonce Discord."
+            exit 0
+          fi
+          payload=$(jq -n --arg v "$VERSION" --arg notes "$(cat notes.md)" --arg repo "$REPO" '{
+            username: "Parolier",
+            content: ("🎵 **Parolier " + $v + "** est disponible !\n" + $notes +
+              "\n\n📱 Android : https://github.com/" + $repo + "/releases/latest/download/Parolier.apk" +
+              "\n💻 Windows : https://github.com/" + $repo + "/releases/latest/download/Parolier.exe" +
+              "\n🔄 Déjà installé ? L'appli te propose la mise à jour toute seule.")
+          }')
+          curl -fsS -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK"

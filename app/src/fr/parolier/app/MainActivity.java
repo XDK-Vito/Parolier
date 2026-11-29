@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
@@ -34,6 +35,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -693,5 +697,157 @@ public class MainActivity extends Activity {
                 return "?";
             }
         }
+
+        // ---- mises à jour automatiques
+
+        @JavascriptInterface
+        public String platform() {
+            return "android";
+        }
+
+        @JavascriptInterface
+        public int versionCode() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public void checkUpdate(final String url) {
+            if (!updateUrlAllowed(url)) {
+                emit("updateInfo", "null");
+                return;
+            }
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String text = null;
+                    try {
+                        HttpURLConnection c = open(url);
+                        if (c.getResponseCode() == 200) text = new String(readAll(c.getInputStream()), "UTF-8");
+                        c.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                    emit("updateInfo", text == null ? "null" : JSONObject.quote(text));
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(final String url, final String sha256) {
+            if (!updateUrlAllowed(url) || sha256 == null || sha256.length() != 64) {
+                emit("updateError", JSONObject.quote("adresse de téléchargement refusée"));
+                return;
+            }
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    File out = updateFile();
+                    try {
+                        HttpURLConnection c = open(url);
+                        if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+                        long total = c.getContentLength();
+                        MessageDigest md = MessageDigest.getInstance("SHA-256");
+                        InputStream in = c.getInputStream();
+                        FileOutputStream fo = new FileOutputStream(out);
+                        byte[] buf = new byte[32768];
+                        long done = 0;
+                        int lastPct = -1;
+                        int n;
+                        try {
+                            while ((n = in.read(buf)) > 0) {
+                                fo.write(buf, 0, n);
+                                md.update(buf, 0, n);
+                                done += n;
+                                if (total > 0) {
+                                    int pct = (int) (done * 100 / total);
+                                    if (pct != lastPct) {
+                                        lastPct = pct;
+                                        emit("updateProgress", String.valueOf(pct));
+                                    }
+                                }
+                            }
+                        } finally {
+                            fo.close();
+                            in.close();
+                            c.disconnect();
+                        }
+                        if (!hex(md.digest()).equalsIgnoreCase(sha256)) {
+                            out.delete();
+                            throw new IOException("fichier corrompu (empreinte différente)");
+                        }
+                        out.setReadable(true, false);
+                        emit("updateReady", "true");
+                    } catch (Exception e) {
+                        out.delete();
+                        emit("updateError", JSONObject.quote(String.valueOf(e.getMessage())));
+                    }
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void installUpdate() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    File f = updateFile();
+                    if (!f.exists()) {
+                        emit("updateError", JSONObject.quote("fichier introuvable"));
+                        return;
+                    }
+                    Uri uri = Build.VERSION.SDK_INT >= 24
+                            ? Uri.parse("content://" + AudioProvider.AUTHORITY + "/" + AudioProvider.UPDATE_NAME)
+                            : Uri.fromFile(f);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(uri, "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(i);
+                    } catch (ActivityNotFoundException e) {
+                        emit("updateError", JSONObject.quote("installateur Android introuvable"));
+                    }
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ mises à jour
+
+    private static final String[] UPDATE_PREFIXES = {
+            "https://raw.githubusercontent.com/XDK-Vito/Parolier/",
+            "https://github.com/XDK-Vito/Parolier/",
+    };
+
+    static boolean updateUrlAllowed(String url) {
+        if (url == null) return false;
+        for (String p : UPDATE_PREFIXES) if (url.startsWith(p)) return true;
+        return false;
+    }
+
+    /** Emplacement de l'APK téléchargée (Android 6 : stockage lisible par l'installateur). */
+    File updateFile() {
+        if (Build.VERSION.SDK_INT < 24 && getExternalCacheDir() != null) {
+            return new File(getExternalCacheDir(), AudioProvider.UPDATE_NAME);
+        }
+        return new File(getCacheDir(), AudioProvider.UPDATE_NAME);
+    }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("Cache-Control", "no-cache");
+        c.setRequestProperty("User-Agent", "Parolier-Android");
+        return c;
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
     }
 }

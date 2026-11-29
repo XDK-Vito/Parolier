@@ -2,8 +2,10 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 
 	webview2 "github.com/jchv/go-webview2"
@@ -38,7 +40,43 @@ func screen() (int, int) {
 	return int(w), int(h)
 }
 
+func init() {
+	installUpdate = func(newFile string) error {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		old := exe + ".old"
+		os.Remove(old)
+		// Windows permet de renommer un exe en cours d'exécution, pas de l'écraser.
+		if err := os.Rename(exe, old); err != nil {
+			return err
+		}
+		if err := os.Rename(newFile, exe); err != nil {
+			os.Rename(old, exe)
+			return err
+		}
+		return exec.Command(exe).Start()
+	}
+}
+
+// cleanOldVersion supprime l'ancien exe laissé par une mise à jour.
+func cleanOldVersion() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	for i := 0; i < 10; i++ {
+		if err := os.Remove(exe + ".old"); err == nil || os.IsNotExist(err) {
+			break
+		}
+		time.Sleep(time.Second) // l'ancienne version est peut-être encore en train de se fermer
+	}
+	os.Remove(filepath.Join(filepath.Dir(exe), "Parolier.new.exe"))
+}
+
 func main() {
+	go cleanOldVersion()
 	base := os.Getenv("APPDATA")
 	if base == "" {
 		base, _ = os.UserConfigDir()

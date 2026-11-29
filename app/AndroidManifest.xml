@@ -3,6 +3,9 @@
     package="fr.parolier.app">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Mises à jour : lire version.json sur GitHub, puis installer la nouvelle APK -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"

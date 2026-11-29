@@ -15,6 +15,8 @@ import java.io.FileNotFoundException;
 public class AudioProvider extends ContentProvider {
 
     static final String AUTHORITY = "fr.parolier.app.audio";
+    /** Nom de l'APK de mise à jour, servie à l'installateur d'Android. */
+    static final String UPDATE_NAME = "update.apk";
 
     @Override
     public boolean onCreate() {
@@ -23,6 +25,11 @@ public class AudioProvider extends ContentProvider {
 
     private File fileFor(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
+        if (UPDATE_NAME.equals(name)) {
+            File f = new File(getContext().getCacheDir(), UPDATE_NAME);
+            if (!f.exists()) throw new FileNotFoundException(name);
+            return f;
+        }
         if (!MainActivity.validName(name)) throw new FileNotFoundException("nom invalide");
         File f = new File(MainActivity.audioDir(getContext()), name);
         if (!f.exists()) throw new FileNotFoundException(name);
@@ -50,6 +57,7 @@ public class AudioProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        if (UPDATE_NAME.equals(uri.getLastPathSegment())) return "application/vnd.android.package-archive";
         return "audio/mp4";
     }
 

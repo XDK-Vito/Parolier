@@ -47,8 +47,43 @@ const desktopJS = `(function () {
     isSystemDark: function () { return !window.matchMedia || window.matchMedia('(prefers-color-scheme: dark)').matches; },
     setBars: function () {},
     keepScreenOn: function () {},
-    version: function () { return '%VERSION%'; }
+    version: function () { return '%VERSION%'; },
+    platform: function () { return 'windows'; },
+    checkUpdate: function (url) {
+      var x = new XMLHttpRequest();
+      x.open('GET', '/api/update/check?url=' + encodeURIComponent(url));
+      x.setRequestHeader('X-Parolier', '1');
+      x.onload = function () { emit('updateInfo', x.status === 200 ? x.responseText : null); };
+      x.onerror = function () { emit('updateInfo', null); };
+      x.send();
+    },
+    downloadUpdate: function (url, sha256) {
+      var x = new XMLHttpRequest();
+      x.open('POST', '/api/update/download');
+      x.setRequestHeader('X-Parolier', '1');
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.onload = function () {
+        if (x.status !== 202) { emit('updateError', 'téléchargement refusé'); return; }
+        var timer = setInterval(function () {
+          var st;
+          try { st = JSON.parse(req('GET', '/api/update/status').responseText); } catch (e) { return; }
+          if (st.state === 'downloading') emit('updateProgress', st.percent);
+          else {
+            clearInterval(timer);
+            if (st.state === 'ready') emit('updateReady', true);
+            else emit('updateError', st.error || 'erreur inconnue');
+          }
+        }, 300);
+      };
+      x.onerror = function () { emit('updateError', 'serveur local injoignable'); };
+      x.send(JSON.stringify({ URL: url, SHA256: sha256 }));
+    },
+    installUpdate: function () {
+      var x = req('POST', '/api/update/install', '');
+      if (x.status !== 200) emit('updateError', (x.responseText || '').trim() || 'installation impossible');
+    }
   };
+  function emit(type, payload) { setTimeout(function () { if (window.__native) window.__native(type, payload); }, 0); }
 })();
 `
 
@@ -115,14 +150,20 @@ func newHandler(s *store, host string) http.Handler {
 	}
 	mux := http.NewServeMux()
 
-	api := func(name string) http.HandlerFunc {
+	// En-tête personnalisé : un site web ouvert dans un navigateur ne peut pas
+	// l'envoyer vers ce serveur sans autorisation CORS (que l'on ne donne jamais).
+	guard := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			// En-tête personnalisé : un site web ouvert dans un navigateur ne peut pas
-			// l'envoyer vers ce serveur sans autorisation CORS (que l'on ne donne jamais).
 			if r.Header.Get("X-Parolier") != "1" {
 				http.Error(w, "interdit", http.StatusForbidden)
 				return
 			}
+			h(w, r)
+		}
+	}
+
+	api := func(name string) http.HandlerFunc {
+		return guard(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
 			case http.MethodGet:
 				data, err := s.read(name)
@@ -154,10 +195,11 @@ func newHandler(s *store, host string) http.Handler {
 			default:
 				http.Error(w, "méthode", http.StatusMethodNotAllowed)
 			}
-		}
+		})
 	}
 	mux.HandleFunc("/api/data", api(dataFile))
 	mux.HandleFunc("/api/backup", api(backupFile))
+	registerUpdateRoutes(mux, guard)
 
 	mux.HandleFunc("/desktop.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", mimeTypes[".js"])
