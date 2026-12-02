@@ -57,7 +57,7 @@ const desktopJS = `(function () {
       x.onerror = function () { emit('updateInfo', null); };
       x.send();
     },
-    downloadUpdate: function (url, sha256) {
+    downloadUpdate: function (url, sha256, sig, version) {
       var x = new XMLHttpRequest();
       x.open('POST', '/api/update/download');
       x.setRequestHeader('X-Parolier', '1');
@@ -76,7 +76,7 @@ const desktopJS = `(function () {
         }, 300);
       };
       x.onerror = function () { emit('updateError', 'serveur local injoignable'); };
-      x.send(JSON.stringify({ URL: url, SHA256: sha256 }));
+      x.send(JSON.stringify({ URL: url, SHA256: sha256, Sig: sig || '', Version: version || '' }));
     },
     installUpdate: function () {
       var x = req('POST', '/api/update/install', '');

@@ -3,7 +3,9 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -21,6 +23,27 @@ import (
 var updatePrefixes = []string{
 	"https://raw.githubusercontent.com/XDK-Vito/Parolier/",
 	"https://github.com/XDK-Vito/Parolier/",
+}
+
+// Clé PUBLIQUE Ed25519 des mises à jour XDK (même clé que XDK Studio Chansons et le XDK Hub ; la clé secrète
+// n'est jamais dans le logiciel). L'empreinte SHA-256 publiée dans version.json vient du même GitHub que l'exe :
+// elle prouve seulement que le fichier n'est pas abîmé, pas que c'est la TEAM XDK qui l'a publié. La signature,
+// elle, ne peut être faite qu'avec la clé secrète : un compte GitHub piraté ne suffit donc pas à faire installer
+// un faux exe.
+const updateCleMAJ = "Yd7sUAGFhIqolwttt8q8SXkWCl8KVfW8hZ5KKx+zOlk="
+
+// signatureValable vérifie que (version, empreinte SHA-256) est bien signé par la clé des mises à jour XDK.
+func signatureValable(version, sha256hex, signatureB64 string) bool {
+	pub, err := base64.StdEncoding.DecodeString(updateCleMAJ)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false
+	}
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(signatureB64))
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return false
+	}
+	msg := []byte("parolier|windows|" + version + "|" + strings.ToLower(sha256hex))
+	return ed25519.Verify(ed25519.PublicKey(pub), msg, sig)
 }
 
 // installUpdate remplace l'exe en cours par le fichier téléchargé et relance
@@ -54,9 +77,14 @@ func (u *updater) set(f func()) {
 	u.mu.Unlock()
 }
 
-func (u *updater) download(url, sum string) {
+func (u *updater) download(url, sum, sig, version string) {
 	u.set(func() { u.State, u.Percent, u.Error = "downloading", 0, "" })
 	fail := func(err error) { u.set(func() { u.State, u.Error = "error", err.Error() }) }
+
+	if !signatureValable(version, sum, sig) {
+		fail(errors.New("mise à jour refusée : signature XDK absente ou fausse"))
+		return
+	}
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -148,9 +176,9 @@ func registerUpdateRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.
 	}))
 
 	mux.HandleFunc("/api/update/download", guard(func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ URL, SHA256 string }
+		var in struct{ URL, SHA256, Sig, Version string }
 		if r.Method != http.MethodPost || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil ||
-			!updateURLAllowed(in.URL) || len(in.SHA256) != 64 {
+			!updateURLAllowed(in.URL) || len(in.SHA256) != 64 || in.Sig == "" || in.Version == "" {
 			http.Error(w, "requête refusée", http.StatusBadRequest)
 			return
 		}
@@ -158,7 +186,7 @@ func registerUpdateRoutes(mux *http.ServeMux, guard func(http.HandlerFunc) http.
 		busy := u.State == "downloading"
 		u.mu.Unlock()
 		if !busy {
-			go u.download(in.URL, in.SHA256)
+			go u.download(in.URL, in.SHA256, in.Sig, in.Version)
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}))

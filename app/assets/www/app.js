@@ -1868,7 +1868,7 @@
       let info = null;
       try { info = JSON.parse(text); } catch (e) { /* hors ligne */ }
       const t = info && info[this.platform()];
-      if (!info || !info.version || !t || !t.url || !t.sha256) {
+      if (!info || !info.version || !t || !t.url || !t.sha256 || (this.platform() === 'windows' && !t.sig)) {
         if (this.manual) toast('Impossible de vérifier : pas de connexion ?');
       } else if (cmpVersion(info.version, Native.version()) > 0) {
         this.info = info;
@@ -1902,7 +1902,8 @@
         flushSave();
         $('[data-prog]', body).hidden = false;
         this.msg('Téléchargement…');
-        A.downloadUpdate(this.target().url, this.target().sha256);
+        if (this.platform() === 'windows') A.downloadUpdate(this.target().url, this.target().sha256, this.target().sig, this.info.version);
+        else A.downloadUpdate(this.target().url, this.target().sha256);
       });
     },
     msg(t) { if (this.sheet) $('[data-msg]', this.sheet.body).textContent = t; },
